@@ -5,7 +5,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllers();
-builder.Services.AddHttpClient<GeminiService>();
+builder.Services.AddHttpClient<GeminiService>().RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<AnalyzerAgent>();
 builder.Services.AddScoped<PlannerAgent>();
 builder.Services.AddScoped<EvaluatorAgent>();

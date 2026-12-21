@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# .NET build outputs and local configuration
+[Bb]in/
+[Oo]bj/
+.vs/
+*.csproj.user

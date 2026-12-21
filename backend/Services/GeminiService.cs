@@ -7,7 +7,7 @@ namespace Backend.Services
     public class GeminiService
     {
         private readonly HttpClient _httpClient;
-        private readonly string _apiKey;
+        private readonly IConfiguration _configuration;
         private readonly string _apiUrl;
 
         public GeminiService(HttpClient httpClient, IConfiguration configuration)
@@ -17,12 +17,22 @@ namespace Backend.Services
             {
                 _httpClient.DefaultRequestHeaders.Add("User-Agent", "aistudio-build");
             }
-            _apiKey = configuration["Gemini:ApiKey"] ?? throw new ArgumentNullException("Gemini ApiKey is missing");
+            _configuration = configuration;
             _apiUrl = configuration["Gemini:ApiUrl"] ?? "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent";
         }
 
         public async Task<T> GenerateJsonAsync<T>(string prompt)
         {
+            var apiKey = _configuration["GEMINI_API_KEY"]?.Trim();
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                apiKey = _configuration["Gemini:ApiKey"]?.Trim();
+            }
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                throw new InvalidOperationException("Set GEMINI_API_KEY in the server environment before running orchestration.");
+            }
+
             var requestBody = new
             {
                 contents = new[]
@@ -40,15 +50,14 @@ namespace Backend.Services
             };
 
             var jsonRequest = JsonConvert.SerializeObject(requestBody);
-            var content = new StringContent(jsonRequest, Encoding.UTF8, "application/json");
+            using var request = new HttpRequestMessage(HttpMethod.Post, _apiUrl);
+            request.Headers.Add("x-goog-api-key", apiKey);
+            request.Content = new StringContent(jsonRequest, Encoding.UTF8, "application/json");
 
-            var response = await _httpClient.PostAsync($"{_apiUrl}?key={_apiKey}", content);
-
+            using var response = await _httpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"[Gemini Error] Status: {response.StatusCode}, Body: {errorBody}");
-                throw new Exception($"Gemini API Error ({response.StatusCode}): {errorBody}");
+                throw new HttpRequestException($"Gemini returned HTTP {(int)response.StatusCode}. Check the server configuration and try again.");
             }
 
             var jsonResponse = await response.Content.ReadAsStringAsync();
@@ -57,17 +66,15 @@ namespace Backend.Services
             {
                 dynamicResponse = JsonConvert.DeserializeObject<JObject>(jsonResponse);
             }
-            catch (Exception ex)
+            catch (JsonException)
             {
-                Console.WriteLine($"[Gemini Error] Failed to parse API response as JObject: {ex.Message}. Response: {jsonResponse}");
-                throw new Exception($"Failed to parse Gemini API response: {ex.Message}");
+                throw new InvalidOperationException("Gemini returned an invalid response.");
             }
             
             var text = dynamicResponse?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.ToString();
             
             if (string.IsNullOrEmpty(text))
             {
-                Console.WriteLine($"[Gemini Error] No text content found in response. Full Response: {jsonResponse}");
                 throw new Exception("Empty response from Gemini (check for safety filters)");
             }
 
@@ -90,10 +97,9 @@ namespace Backend.Services
                 };
                 return System.Text.Json.JsonSerializer.Deserialize<T>(text, options) ?? throw new Exception("Deserialized object was null");
             }
-            catch (Exception ex)
+            catch (System.Text.Json.JsonException)
             {
-                Console.WriteLine($"[Gemini Error] Failed to deserialize agent JSON: {ex.Message}. Text content: {text}");
-                throw new Exception($"Agent parsing failed: {ex.Message}");
+                throw new InvalidOperationException("Gemini returned invalid agent JSON.");
             }
         }
     }

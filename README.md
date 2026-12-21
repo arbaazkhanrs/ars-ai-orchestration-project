@@ -44,12 +44,16 @@ The system orchestrates four distinct specialized agents:
 - Google Gemini API Key
 
 ### Configuration
-1.  Define your Gemini API key in the environment configuration:
-    ```env
-    GEMINI_API_KEY=your_api_key_here
-    ```
 
-### Running the Application
+Create a Gemini key in [Google AI Studio](https://aistudio.google.com/api-keys). Set it as a server-side environment secret named GEMINI_API_KEY in the environment that starts the backend. The .NET backend also accepts Gemini__ApiKey, and the optional Node server can read a local .env file copied from .env.example. Keep the replacement key out of source files, build artifacts, and browser environment variables.
+
+### Running the application
+
+1. Install frontend dependencies with npm ci.
+2. In the terminal that has the server secret, run dotnet run --project backend/backend.csproj --urls http://localhost:5000.
+3. In a second terminal, run npm run dev from the repository root and open http://localhost:5173.
+
+## Running the Application
 1.  **Start the Dev Server**:
     ```bash
     npm run dev
