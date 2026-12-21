@@ -12,9 +12,9 @@ namespace Backend.Agents
             _geminiService = geminiService;
         }
 
-        public async Task<PlanningResult> RunAsync(AnalysisResult analysis)
+        public async Task<PlanningResult> RunAsync(AnalysisResult analysis, CancellationToken cancellationToken)
         {
-            var analysisJson = Newtonsoft.Json.JsonConvert.SerializeObject(analysis);
+            var analysisJson = System.Text.Json.JsonSerializer.Serialize(analysis);
             string prompt = $@"Based on the following analysis, generate a list of at least 3 distinct architectural approaches or strategies.
             Analysis: {analysisJson}
             
@@ -31,7 +31,7 @@ namespace Backend.Agents
                 ""strategies"": [""concise list of strategic implementation paths""]
             }}";
 
-            return await _geminiService.GenerateJsonAsync<PlanningResult>(prompt);
+            return await _geminiService.GenerateJsonAsync<PlanningResult>(prompt, cancellationToken);
         }
     }
 }

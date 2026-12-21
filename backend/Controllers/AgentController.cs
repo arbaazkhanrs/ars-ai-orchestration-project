@@ -1,64 +1,86 @@
-using Backend.Agents;
+using System.Text.Json;
 using Backend.Models;
+using Backend.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 
-namespace Backend.Controllers
+namespace Backend.Controllers;
+
+[ApiController]
+[Route("api/agents")]
+public sealed class AgentsController(DecisionPipeline pipeline, DecisionRunStore store, ILogger<AgentsController> logger)
+    : ControllerBase
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class AgentsController : ControllerBase
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const string DatabaseError = "Decision history is unavailable. Initialize SQL Server and check the database connection.";
+
+    [HttpGet("mode")]
+    public IActionResult Mode() => Ok(new { mode = pipeline.Mode });
+
+    [HttpPost("run")]
+    public async Task<ActionResult<AgentResponse>> Run(AgentRequest request, CancellationToken cancellationToken)
     {
-        private readonly AnalyzerAgent _analyzer;
-        private readonly PlannerAgent _planner;
-        private readonly EvaluatorAgent _evaluator;
-        private readonly ReporterAgent _reporter;
-
-        public AgentsController(
-            AnalyzerAgent analyzer,
-            PlannerAgent planner,
-            EvaluatorAgent evaluator,
-            ReporterAgent reporter)
+        try
         {
-            _analyzer = analyzer;
-            _planner = planner;
-            _evaluator = evaluator;
-            _reporter = reporter;
+            var report = await pipeline.RunAsync(request.Query.Trim(), _ => Task.CompletedTask, cancellationToken);
+            await store.SaveAsync(request.Query.Trim(), pipeline.Mode, report, cancellationToken);
+            return Ok(report);
+        }
+        catch (PipelineException error) { return Problem(error.Message, statusCode: 502); }
+        catch (SqlException error)
+        {
+            logger.LogWarning("Decision store error {ErrorNumber}", error.Number);
+            return Problem(DatabaseError, statusCode: 503);
+        }
+    }
+
+    [HttpPost("stream")]
+    public async Task Stream(AgentRequest request, CancellationToken cancellationToken)
+    {
+        Response.ContentType = "application/x-ndjson; charset=utf-8";
+        Response.Headers.CacheControl = "no-store";
+        var query = request.Query.Trim();
+        try
+        {
+            var report = await pipeline.RunAsync(query, stage => Send(new { type = "stage", stage }), cancellationToken);
+            var run = await store.SaveAsync(query, pipeline.Mode, report, cancellationToken);
+            await Send(new { type = "result", run });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (PipelineException error) { await Send(new { type = "error", message = error.Message }); }
+        catch (SqlException error)
+        {
+            logger.LogWarning("Decision store error {ErrorNumber}", error.Number);
+            await Send(new { type = "error", message = DatabaseError });
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning("Pipeline failed with {ErrorType}", error.GetType().Name);
+            await Send(new { type = "error", message = "The decision run failed. Check the AppHost logs and try again." });
         }
 
-        [HttpPost("run")]
-        public async Task<ActionResult<AgentResponse>> Run([FromBody] AgentRequest request)
+        async Task Send<T>(T data)
         {
-            if (string.IsNullOrEmpty(request.Query))
-            {
-                return BadRequest("Query is required");
-            }
-
-            try
-            {
-                // Step 1: Analyze
-                var analysis = await _analyzer.RunAsync(request.Query);
-
-                // Step 2: Plan
-                var planning = await _planner.RunAsync(analysis);
-
-                // Step 3: Evaluate
-                var evaluation = await _evaluator.RunAsync(planning);
-
-                // Step 4: Report
-                var recommendation = await _reporter.RunAsync(evaluation);
-
-                return Ok(new AgentResponse
-                {
-                    Analysis = analysis,
-                    Planning = planning,
-                    Evaluation = evaluation,
-                    Recommendation = recommendation
-                });
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(500, new { message = "Orchestration failed", details = ex.Message });
-            }
+            await Response.WriteAsync(JsonSerializer.Serialize(data, Json) + "\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
         }
+    }
+
+    [HttpGet("runs")]
+    public async Task<IActionResult> List(CancellationToken cancellationToken)
+    {
+        try { return Ok(await store.ListAsync(cancellationToken)); }
+        catch (SqlException) { return Problem(DatabaseError, statusCode: 503); }
+    }
+
+    [HttpGet("runs/{id:guid}")]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var run = await store.GetAsync(id, cancellationToken);
+            return run is null ? NotFound() : Ok(run);
+        }
+        catch (SqlException) { return Problem(DatabaseError, statusCode: 503); }
     }
 }

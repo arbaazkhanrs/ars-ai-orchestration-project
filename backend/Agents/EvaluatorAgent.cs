@@ -12,9 +12,9 @@ namespace Backend.Agents
             _geminiService = geminiService;
         }
 
-        public async Task<EvaluationResult> RunAsync(PlanningResult planning)
+        public async Task<EvaluationResult> RunAsync(PlanningResult planning, CancellationToken cancellationToken)
         {
-            var planningJson = Newtonsoft.Json.JsonConvert.SerializeObject(planning);
+            var planningJson = System.Text.Json.JsonSerializer.Serialize(planning);
             string prompt = $@"Critically evaluate each architectural approach provided in the plan. For each approach, provide a balanced list of at least 3 pros, 3 cons, technical complexity, cost estimation, and maintainability scores.
             Plan: {planningJson}
             
@@ -32,7 +32,7 @@ namespace Backend.Agents
                 }}]
             }}";
 
-            return await _geminiService.GenerateJsonAsync<EvaluationResult>(prompt);
+            return await _geminiService.GenerateJsonAsync<EvaluationResult>(prompt, cancellationToken);
         }
     }
 }
