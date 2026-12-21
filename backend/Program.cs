@@ -3,28 +3,19 @@ using Backend.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 builder.Services.AddControllers();
-builder.Services.AddHttpClient<GeminiService>().RedactLoggedHeaders(_ => true);
+builder.Services.AddProblemDetails();
+builder.Services.AddHttpClient<GeminiService>(client => client.Timeout = TimeSpan.FromSeconds(45))
+    .RedactLoggedHeaders(_ => true);
 builder.Services.AddScoped<AnalyzerAgent>();
 builder.Services.AddScoped<PlannerAgent>();
 builder.Services.AddScoped<EvaluatorAgent>();
 builder.Services.AddScoped<ReporterAgent>();
-
-// Add CORS
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowReactApp",
-        builder => builder.WithOrigins("http://localhost:5173")
-                          .AllowAnyMethod()
-                          .AllowAnyHeader());
-});
+builder.Services.AddScoped<DecisionPipeline>();
+builder.Services.AddScoped<DecisionRunStore>();
 
 var app = builder.Build();
-
-// Configure the HTTP request pipeline.
-app.UseCors("AllowReactApp");
-app.UseAuthorization();
+app.UseExceptionHandler();
+app.MapGet("/health", () => Results.Ok(new { status = "ready" }));
 app.MapControllers();
-
 app.Run();

@@ -9,7 +9,7 @@ export async function generateAgentJSON(prompt: string): Promise<any> {
   const client = new GoogleGenAI({ apiKey });
   try {
     const response = await client.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: "gemini-3.8-flash",
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       config: { responseMimeType: "application/json" },
     });

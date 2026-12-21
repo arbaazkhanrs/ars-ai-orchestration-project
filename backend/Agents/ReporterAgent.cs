@@ -12,9 +12,9 @@ namespace Backend.Agents
             _geminiService = geminiService;
         }
 
-        public async Task<RecommendationResult> RunAsync(EvaluationResult evaluation)
+        public async Task<RecommendationResult> RunAsync(EvaluationResult evaluation, CancellationToken cancellationToken)
         {
-            var evaluationJson = Newtonsoft.Json.JsonConvert.SerializeObject(evaluation);
+            var evaluationJson = System.Text.Json.JsonSerializer.Serialize(evaluation);
             string prompt = $@"Synthesize the evaluation data into a professional executive recommendation. Select the best approach and provide a clear, evidence-based reasoning.
             Evaluation: {evaluationJson}
             
@@ -28,7 +28,7 @@ namespace Backend.Agents
                 ""executiveSummary"": ""A concise, professional summary of the findings and the strategic path forward (minimum 3 sentences).""
             }}";
 
-            return await _geminiService.GenerateJsonAsync<RecommendationResult>(prompt);
+            return await _geminiService.GenerateJsonAsync<RecommendationResult>(prompt, cancellationToken);
         }
     }
 }

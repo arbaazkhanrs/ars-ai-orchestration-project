@@ -12,7 +12,7 @@ namespace Backend.Agents
             _geminiService = geminiService;
         }
 
-        public async Task<AnalysisResult> RunAsync(string query)
+        public async Task<AnalysisResult> RunAsync(string query, CancellationToken cancellationToken)
         {
             string prompt = $@"Analyze the following decision query deeply. Extract specific goals, technical constraints, business requirements, and broader context.
             Query: {query}
@@ -26,7 +26,7 @@ namespace Backend.Agents
                 ""context"": ""detailed description of the situation and requirements""
             }}";
 
-            return await _geminiService.GenerateJsonAsync<AnalysisResult>(prompt);
+            return await _geminiService.GenerateJsonAsync<AnalysisResult>(prompt, cancellationToken);
         }
     }
 }
